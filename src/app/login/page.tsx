@@ -23,6 +23,14 @@ export default function LoginPage() {
     console.log('Attempting login with username:', username);
 
     try {
+      // First check if API is reachable
+      const isConnected = await api.checkConnectivity();
+      if (!isConnected) {
+        setError('Unable to connect to the server. Please check your internet connection and try again. If the problem persists, the backend service may be temporarily unavailable.');
+        setLoading(false);
+        return;
+      }
+
       const data = await api.login(username, password);
       console.log('Response data:', data);
 
@@ -43,7 +51,19 @@ export default function LoginPage() {
     } catch (e: any) {
       // Use console.warn instead of console.error to avoid Next.js error overlay
       console.warn('Login error:', e);
-      setError(e.message || 'Network error. Please try again.');
+      
+      // Provide more helpful error messages based on the error type
+      let errorMessage = e.message || 'Network error. Please try again.';
+      
+      if (errorMessage.includes('timeout')) {
+        errorMessage = 'Server is not responding. Please try again later or contact support if the problem persists.';
+      } else if (errorMessage.includes('Failed to fetch') || errorMessage.includes('Network error')) {
+        errorMessage = 'Unable to connect to the server. Please check your internet connection and try again.';
+      } else if (errorMessage.includes('Authentication required')) {
+        errorMessage = 'Invalid username or password. Please try again.';
+      }
+      
+      setError(errorMessage);
       setLoading(false);
     }
   }

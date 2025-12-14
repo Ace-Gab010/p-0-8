@@ -1,11 +1,20 @@
-import { API_BASE, getApiBase, shouldUseProxy } from './config';
+import { API_BASE, API_ENDPOINTS, getApiBase, shouldUseProxy, getBestApiEndpoint, checkApiHealth } from './config';
 import { getToken } from './auth';
 
 export const api = {
   async request(endpoint: string, options: RequestInit = {}) {
     // Determine the correct URL based on environment
     const useProxy = shouldUseProxy();
-    const baseUrl = getApiBase();
+    let baseUrl = getApiBase();
+    
+    // For production, try to use the best available API endpoint
+    if (!useProxy) {
+      try {
+        baseUrl = await getBestApiEndpoint();
+      } catch (error) {
+        console.warn('Failed to determine best API endpoint, using default:', error);
+      }
+    }
     
     const url = useProxy
       ? `/api/proxy/${endpoint.replace(/^\//, '')}`
@@ -31,10 +40,16 @@ export const api = {
     });
 
     try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 second timeout
+      
       const response = await fetch(url, {
         ...options,
         headers,
+        signal: controller.signal,
       });
+      
+      clearTimeout(timeoutId);
 
       console.log('📡 Response status:', response.status, response.statusText);
 
@@ -53,9 +68,17 @@ export const api = {
       const data = await response.json();
       console.log('✅ API Success:', data);
       return data;
-    } catch (error) {
+    } catch (error: any) {
       console.warn('💥 Request failed:', error);
-      throw error;
+      
+      // Provide more specific error messages
+      if (error.name === 'AbortError') {
+        throw new Error('Request timeout - the server is not responding. Please check if the backend service is running.');
+      } else if (error.message.includes('Failed to fetch')) {
+        throw new Error('Network error - unable to connect to the server. Please check your internet connection and try again.');
+      } else {
+        throw error;
+      }
     }
   },
 
@@ -92,4 +115,15 @@ export const api = {
     api.request(`/positions/${id}`, {
       method: 'DELETE',
     }),
+
+  // Utility function to check API connectivity
+  checkConnectivity: async (): Promise<boolean> => {
+    try {
+      const healthy = await checkApiHealth(API_BASE);
+      return healthy;
+    } catch (error) {
+      console.warn('API connectivity check failed:', error);
+      return false;
+    }
+  },
 };
