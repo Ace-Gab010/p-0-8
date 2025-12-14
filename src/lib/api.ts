@@ -3,7 +3,7 @@ import { getToken } from './auth';
 
 export const api = {
   async request(endpoint: string, options: RequestInit = {}) {
-    // Determine if we should use proxy or direct API call
+    // Determine the correct URL based on environment
     const useProxy = shouldUseProxy();
     const baseUrl = getApiBase();
     
@@ -46,7 +46,6 @@ export const api = {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        // Use console.warn instead of console.error to avoid Next.js error overlay
         console.warn('❌ API Error:', errorData);
         throw new Error(errorData.message || `HTTP ${response.status}: ${response.statusText}`);
       }
@@ -55,32 +54,6 @@ export const api = {
       console.log('✅ API Success:', data);
       return data;
     } catch (error) {
-      // Enhanced error handling for production
-      if (error instanceof TypeError && error.message.includes('fetch')) {
-        console.warn('💥 Network error:', error.message);
-        
-        // If proxy failed and we're not in development, try direct API call
-        if (useProxy && typeof window !== 'undefined' && !shouldUseProxy()) {
-          console.log('🔄 Proxy failed, trying direct API call...');
-          try {
-            const directUrl = `${API_BASE}${endpoint}`;
-            const directResponse = await fetch(directUrl, {
-              ...options,
-              headers,
-            });
-            
-            if (directResponse.ok) {
-              const directData = await directResponse.json();
-              console.log('✅ Direct API Success:', directData);
-              return directData;
-            }
-          } catch (directError) {
-            console.warn('💥 Direct API call also failed:', directError);
-          }
-        }
-      }
-      
-      // Use console.warn instead of console.error to avoid Next.js error overlay
       console.warn('💥 Request failed:', error);
       throw error;
     }
