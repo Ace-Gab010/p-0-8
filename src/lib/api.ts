@@ -1,12 +1,15 @@
-import { API_BASE, getApiBase } from './config';
+import { API_BASE, getApiBase, shouldUseProxy } from './config';
 import { getToken } from './auth';
 
 export const api = {
   async request(endpoint: string, options: RequestInit = {}) {
+    // Determine if we should use proxy or direct API call
+    const useProxy = shouldUseProxy();
     const baseUrl = getApiBase();
-    const url = baseUrl
-      ? `${baseUrl}${endpoint}`
-      : `/api/proxy/${endpoint.replace(/^\//, '')}`;
+    
+    const url = useProxy
+      ? `/api/proxy/${endpoint.replace(/^\//, '')}`
+      : `${baseUrl}${endpoint}`;
     
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -21,9 +24,10 @@ export const api = {
 
     console.log('🌐 API Request:', {
       method: options.method || 'GET',
-      url,
+      url: useProxy ? `[PROXY] ${url}` : url,
       headers: { ...headers, Authorization: token ? 'Bearer [TOKEN_HIDDEN]' : undefined },
-      body: options.body ? JSON.parse(options.body as string) : undefined
+      body: options.body ? JSON.parse(options.body as string) : undefined,
+      mode: useProxy ? 'proxy' : 'direct'
     });
 
     try {
@@ -51,6 +55,31 @@ export const api = {
       console.log('✅ API Success:', data);
       return data;
     } catch (error) {
+      // Enhanced error handling for production
+      if (error instanceof TypeError && error.message.includes('fetch')) {
+        console.warn('💥 Network error:', error.message);
+        
+        // If proxy failed and we're not in development, try direct API call
+        if (useProxy && typeof window !== 'undefined' && !shouldUseProxy()) {
+          console.log('🔄 Proxy failed, trying direct API call...');
+          try {
+            const directUrl = `${API_BASE}${endpoint}`;
+            const directResponse = await fetch(directUrl, {
+              ...options,
+              headers,
+            });
+            
+            if (directResponse.ok) {
+              const directData = await directResponse.json();
+              console.log('✅ Direct API Success:', directData);
+              return directData;
+            }
+          } catch (directError) {
+            console.warn('💥 Direct API call also failed:', directError);
+          }
+        }
+      }
+      
       // Use console.warn instead of console.error to avoid Next.js error overlay
       console.warn('💥 Request failed:', error);
       throw error;

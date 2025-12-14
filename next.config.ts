@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://nestjs-amparado-ace-1.onrender.com';
+
 const nextConfig: NextConfig = {
   /* config options here */
   // reactCompiler: true,
@@ -9,7 +11,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/api/proxy/:path*',
-        destination: 'https://nestjs-amparado-ace-1.onrender.com/:path*',
+        destination: `${API_BASE}/:path*`,
       },
     ];
   },
